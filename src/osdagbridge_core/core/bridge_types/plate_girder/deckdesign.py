@@ -271,6 +271,16 @@ def _cracked_section(As_mm2: float, d_mm: float, Es_MPa: float, Ecm_MPa: float,
 
 
 
+def _deflection_inertia(M_freq_kNm: float, As_mm2: float, d_mm: float, t_mm: float,
+                        fctm_MPa: float, Es_MPa: float, Ecm_MPa: float) -> tuple:
+    """IRC 112:2020 Cl.12.4.2: the gross section while the frequent moment stays below cracking (fctm on the
+    gross section), the cracked section once it exceeds it. Returns (I mm⁴/m, "uncracked" or "cracked")."""
+    I_gross = 1000.0 * t_mm ** 3 / 12.0
+    if abs(M_freq_kNm) * 1.0e6 < fctm_MPa * I_gross / (t_mm / 2.0):
+        return I_gross, "uncracked"
+    return _cracked_section(As_mm2, d_mm, Es_MPa, Ecm_MPa)[1], "cracked"
+
+
 def _sls_stress(M_SLS_kNm: float, As_mm2: float, d_mm: float,
                 fck_MPa: float, fy_MPa: float, Es_MPa: float, Ecm_MPa: float, b_mm: float = 1000.0) -> dict:
     """
@@ -987,11 +997,11 @@ def design_deck_slab(input_dict: dict, fck: float, fctm: float, fy: float, Es: f
 
     # ── 11b. deflection check (IRC 112:2020 Cl.12.4.1 & Cl.12.4.2) ──────────
     # Cl.12.4.1 limits are for LIVE LOAD under frequent combination only (DL pre-cambered).
-    # Cracked moment of inertia used per Cl.12.4.2 (conservative).
+    # Gross or cracked moment of inertia per Cl.12.4.2, from the frequent moment against cracking.
     # Interior span: central point load → δ = M·L²/(12·Ecm·I_cr).
     # Overhang cantilever: point-load-at-tip form → δ = M·L²/(3·Ecm·I_cr).
     M_LL_defl_bot = 0.75 * impact_factor * M_LL_kNm          # LL-only frequent demand
-    _, Ie_bot, _ = _cracked_section(As_bot, d_bot_mm, Es, Ecm)
+    Ie_bot, state_bot = _deflection_inertia(M_SLS_freq_bot, As_bot, d_bot_mm, deck_t_mm, fctm, Es, Ecm)
     S_mm = S * 1000.0
     delta_interior = (M_LL_defl_bot * 1.0e6 * S_mm ** 2
                       / (12.0 * Ecm * Ie_bot))               # mm — central point load
@@ -1001,7 +1011,7 @@ def design_deck_slab(input_dict: dict, fck: float, fctm: float, fy: float, Es: f
 
     if overhang_m > 0.01:
         M_LL_defl_oh = 0.75 * impact_factor * M_LL_oh         # LL-only frequent demand
-        _, Ie_oh, _ = _cracked_section(As_oh, d_oh_mm, Es, Ecm)
+        Ie_oh, state_oh = _deflection_inertia(M_SLS_freq_oh, As_oh, d_oh_mm, deck_t_mm, fctm, Es, Ecm)
         L_oh_mm = overhang_m * 1000.0
         delta_oh = (M_LL_defl_oh * 1.0e6 * L_oh_mm ** 2
                     / (3.0 * Ecm * Ie_oh))                    # mm
@@ -1012,7 +1022,7 @@ def design_deck_slab(input_dict: dict, fck: float, fctm: float, fy: float, Es: f
             "",
             "Cantilever Overhang — Vehicular  [Limit: L/300]",
             "-" * 40,
-            f"  I<sub>cr</sub> (cracked, Cl.12.4.2):{Ie_oh:.4e} mm⁴/m",
+            f"  I ({state_oh}, Cl.12.4.2)    :{Ie_oh:.4e} mm⁴/m",
             f"  δ (frequent combo)      : {delta_oh:.3f} mm",
             f"  Limit (L<sub>oh</sub>/300)         : {delta_oh_limit:.3f} mm",
             f"  Status                  : {'PASS' if defl_oh_ok else 'FAIL'}",
@@ -1032,7 +1042,7 @@ def design_deck_slab(input_dict: dict, fck: float, fctm: float, fy: float, Es: f
         "Interior Span — Vehicular  [Limit: Span/800]",
         "-" * 40,
         f"  LL frequent M (ψ₁=0.75) : {M_LL_defl_bot:.3f} kNm/m  (LL only, Cl.12.4.1)",
-        f"  I<sub>cr</sub> (cracked, Cl.12.4.2):{Ie_bot:.4e} mm⁴/m",
+        f"  I ({state_bot}, Cl.12.4.2)    :{Ie_bot:.4e} mm⁴/m",
         f"  δ (frequent combo)      : {delta_interior:.3f} mm",
         f"  Limit (S/800)           : {delta_interior_limit:.3f} mm",
         f"  Status                  : {'PASS' if defl_interior_ok else 'FAIL'}",

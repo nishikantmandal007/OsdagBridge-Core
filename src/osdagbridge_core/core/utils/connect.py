@@ -96,8 +96,25 @@ def run_calculation(design_dict: Dict[str, Any], quiet: bool = True) -> Dict[str
         # distinguish "failed" from "not run". Carry the module's own pass/fail
         # status so consumers can report FAIL instead of N/A.
         output_dict["design_status"] = bool(module_instance.design_status)
+        if not output_dict["design_status"]:
+            _add_fixed_section_capacity(design_dict, output_dict, quiet)
 
         return output_dict
+
+
+def _add_fixed_section_capacity(design_dict: Dict[str, Any], output_dict: Dict[str, Any], quiet: bool) -> None:
+    """A failed design of one fixed section (Custom mode) comes back blank. Design that section again under a
+    nominal 1 kN to read its member capacity, and report it against the real force as a failing utilisation."""
+    sections = design_dict.get("Member.Designation")
+    if not isinstance(sections, list) or len(sections) != 1 or str(design_dict.get("Load.Axial")) == "1":
+        return  # several sections to choose from, or this is already the probe (fails on slenderness alone)
+    probe = run_calculation(dict(design_dict, **{"Load.Axial": "1"}), quiet)
+    capacity = next((float(probe[k]) for k in ("Member.compression_capacity", "Member.tension_capacity")
+                     if probe.get(k) not in (None, "")), None)
+    if not probe.get("design_status") or not capacity:
+        return
+    output_dict.update({k: v for k, v in probe.items() if k.startswith(("section_size.", "Member.", "KEY_"))})
+    output_dict["Member.efficiency"] = round(float(design_dict["Load.Axial"]) / capacity, 2)
 
 _forkserver_preloaded = False
 

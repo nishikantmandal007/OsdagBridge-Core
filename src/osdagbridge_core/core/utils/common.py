@@ -2018,6 +2018,7 @@ def get_channel_section_list() -> list[str]:
 CHECK_NAME_ULS_SHEAR = "ULS Shear"
 CHECK_NAME_ULS_SHEAR_BUCKLING = "ULS Shear Buckling"
 CHECK_NAME_LTB_CONSTRUCTION = "LTB (Construction Stage)"
+CHECK_NAME_LTB_GIRDER_SW = "LTB (Girder SW Only)"
 
 # Full forms of the short load names in load case / combination names (dropdown tooltips, report legend).
 LOAD_ABBREVIATIONS = {

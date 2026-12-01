@@ -2499,10 +2499,10 @@ class DCREngine:
             if c.shear_method == "tension_field":
                 _shear_note = (f"Vcr={c.Vcr_kN:.1f} kN governs (Vd={c.Vd_kN:.1f} kN plastic); "
                                f"TF: Vtf={c.Vtf_kN:.1f} kN, φ={c.phi_tf_deg:.1f}°, "
-                               f"Kv={c.Kv:.3f}, λw={c.lambda_w:.3f}")
+                               f"Kv={c.Kv:.3f}, λw={c.lambda_w:.3f}, Av={c.Av_mm2:.0f} mm²")
             else:
                 _shear_note = (f"Vcr={c.Vcr_kN:.1f} kN governs (Vd={c.Vd_kN:.1f} kN plastic); "
-                               f"Kv={c.Kv:.3f}, λw={c.lambda_w:.3f}, τb={c.tau_b_buck_MPa:.1f} MPa")
+                               f"Kv={c.Kv:.3f}, λw={c.lambda_w:.3f}, τb={c.tau_b_buck_MPa:.1f} MPa, Av={c.Av_mm2:.0f} mm²")
         else:
             _shear_note = f"Vd={c.Vd_kN:.1f} kN plastic governs; Av={c.Av_mm2:.0f} mm²"
         self._add_check(2, "ULS Shear", "Cl.603.3.3.2",
@@ -2558,7 +2558,7 @@ class DCREngine:
             lLT_s1 = ltb_s1["lambda_LT"]
             chi_s1 = ltb_s1["chi_LT"]
             LLT_s1 = ltb_s1["LLT_mm"]
-            self._add_check(5, "LTB (Girder SW Only)", "Cl.603.3.3.1",
+            self._add_check(5, CHECK_NAME_LTB_GIRDER_SW, "Cl.603.3.3.1",
                              d.M_girder_sw_kNm, Mb_s1, "kNm",
                              note=(f"Stage 1: girder self-weight only, LLT=span={LLT_s1/1000:.1f}m; "
                                    f"λ_LT={lLT_s1:.4f}, χ_LT={chi_s1:.4f}"))
@@ -2823,8 +2823,8 @@ class DCREngine:
                 f"LC {cmb['lc']}, node {cmb['node']}")
 
     def _structural_checks(self) -> List[CheckResult]:
-        """Checks belonging to the 8 design categories only (excludes stiffener check_ids 20/21)."""
-        return [c for c in self.checks if c.check_id in self.CATEGORY_MAP]
+        """Every check, stiffeners (ids 20/21) included: a failing stiffener fails the girder. INFO rows carry no DCR."""
+        return list(self.checks)
 
     def overall_status(self) -> str:
         structural = self._structural_checks()

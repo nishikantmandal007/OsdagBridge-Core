@@ -605,19 +605,6 @@ class IRC22_2014:
         if section_type not in KEY_SECTION_FABRICATION:
             raise ValueError(f"Invalid section_type. Allowed: {KEY_SECTION_FABRICATION}")
 
-        # ------------------ Step 1: Mpl ------------------
-        Mpl = IS800_2007.cl_8_2_1_2_design_bending_strength(
-            section_class=section_class,
-            Zp=Zp,
-            Ze=Ze,
-            fy=fy,
-            gamma_mo=gamma_mo,
-            support=support
-        )  # Nmm
-
-        if Mpl is None:
-            raise ValueError("IS800 cl_8_2_1_2_design_bending_strength returned None")
-
         # ------------------ Step 2: βb ------------------
         if section_class in ["plastic", "compact"]:
             beta_b = 1.0
@@ -626,6 +613,8 @@ class IRC22_2014:
             beta_b = Ze / Zp
         else:
             raise ValueError(f"Unrecognised section_class '{section_class}'")
+        # IS 800 cl. 8.2.2: Md = χLT·βb·Zp·fy/γm0, the same βb as in λLT below.
+        Mpl = beta_b * Zp * fy / gamma_mo  # Nmm
 
         # ------------------ Step 3: αLT ------------------
         alpha_LT = 0.21 if section_type == "rolled" else 0.49
