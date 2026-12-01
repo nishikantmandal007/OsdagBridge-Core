@@ -338,26 +338,44 @@ def test_report_forces_and_case_bars(setu_bridge):
     assert any("Class SV governs" in note and "G1" in note for note in setu_bridge.output_dict["setu_simplifications"])
 
 
-# IRC:6 cl. 211.5.1.1 bearing forces reach the report: every longitudinal action, the default PTFE surface, and the clause's split.
+# IRC:6 cl. 211.5.1 bearing forces reach the report: every action, the default PTFE, R = 1, the clause's split and the ULS set.
 def test_bearing_forces_reach_the_report(setu_bridge):
     from setu.irc6.bearings import FRICTION, fixed_and_free_forces_kn
+    from setu.postprocess.bearing_forces import bearing_seismic_coefficient
 
     bearings = setu_bridge.output_dict[C.KEY_BR_HORIZONTAL_FORCES]
-    assert bearings["surface"] == "PTFE on stainless steel"
-    assert set(bearings["actions"]) == {"braking", "seismic", "wind"}
-    assert bearings["actions"]["seismic"]["applied"] == pytest.approx(setu_bridge.output_dict[C.KEY_SL_FORCE_LONGITUDINAL], abs=1e-3)
+    engine = setu_bridge.grillage_model
+    assert bearings["kind"] == "PTFE on stainless steel" and bearings["bearings_per_end"] == 4
+    longitudinal = bearings["longitudinal"]
+    assert set(longitudinal["characteristic"]) == {"braking", "seismic", "wind"}
+    assert set(longitudinal["ultimate"]) == {"basic, live load leading", "basic, wind leading", "basic, thermal leading", "seismic"}
+    assert set(bearings["transverse"]["characteristic"]) == {"seismic", "wind"}
+    assert bearings["seismic_coefficient"] == pytest.approx(bearing_seismic_coefficient(engine.seismic))
     rg, rq = bearings["free_end_dead_kn"], bearings["free_end_live_kn"]
     assert rg > 0 and rq > 0
-    for forces in bearings["actions"].values():
-        assert (forces["fixed"], forces["free"]) == pytest.approx(fixed_and_free_forces_kn(forces["applied"], rg, rq, FRICTION[bearings["surface"]]))
+    for forces in longitudinal["characteristic"].values():
+        assert (forces["fixed"], forces["free"]) == pytest.approx(fixed_and_free_forces_kn(forces["applied"], rg, rq, FRICTION[bearings["kind"]]))
     assert "Longitudinal Forces at Bearings" in " ".join(setu_bridge.output_dict["setu_simplifications"])
+    from osdagbridge_core.core.reports.chap3 import _bearing_section
+    latex = _bearing_section(bearings)
+    assert "Longitudinal Forces at Bearings (ULS)" in latex and "Transverse Forces at Bearings" in latex and "Table 20" in latex
 
 
-# The Free Bearing Surface choices are exactly setu's cl. 211.5.1.1 surfaces, so any choice reaches setu.
-def test_free_bearing_choices_are_setus_surfaces():
-    from setu.irc6.bearings import FRICTION, DEFAULT_SLIDING_SURFACE
+# The bearing type choices are setu's cl. 211.5.1.1 surfaces, then elastomeric; blank pads are sized; the site's humidity comes from
+# the project location (IRC:112 Table A7-1).
+def test_bearing_inputs_map_to_setu():
+    from setu.irc6.bearings import ELASTOMERIC, FRICTION, DEFAULT_SLIDING_SURFACE
+    from osdagbridge_core.solvers.setu.bridge_input import bearings
 
-    assert set(C.VALUES_FREE_BEARING) == set(FRICTION) and C.VALUES_FREE_BEARING[0] == DEFAULT_SLIDING_SURFACE
+    assert set(C.VALUES_FREE_BEARING) == set(FRICTION) | {C.ELASTOMERIC_BEARINGS} and C.VALUES_FREE_BEARING[0] == DEFAULT_SLIDING_SURFACE
+    d = {C.KEY_PROJECT_LOCATION: {"weather_data": {"latitude": 26.91, "longitude": 70.91}}}
+    assert bearings(d).kind == DEFAULT_SLIDING_SURFACE and bearings(d).relative_humidity_pct == pytest.approx(45.5)  # Jaisalmer
+    d.update({C.KEY_SC_FREE_BEARING: C.ELASTOMERIC_BEARINGS, C.KEY_SC_PAD_LENGTH: "400", C.KEY_SC_PAD_WIDTH: "", C.KEY_SC_PAD_RUBBER: "80"})
+    assert bearings(d).kind == ELASTOMERIC and not bearings(d).pad_given
+    d[C.KEY_SC_PAD_WIDTH] = "600"
+    assert bearings(d).pad_given and bearings(d).pad_width_m == pytest.approx(0.6)
+    assert bearings({}).relative_humidity_pct == 50.0
+
 
 
 # Peak memory grows as the deck is widened.

@@ -111,6 +111,59 @@ def _analysis_notes(output_dict):
     return "\n\\vspace{1em}\n\\noindent\\textbf{Analysis notes (setu engine)}\n\\begin{itemize}\n" + "\n".join(f"\\item {item}" for item in items) + "\n\\end{itemize}\n"
 
 
+
+# The horizontal forces at the bearings (setu.horizontal_bearing_forces): longitudinal per IRC:6 cl. 211.5.1 and transverse, each
+# characteristic and per ULS combination of Annex B Table B.2, with what they were worked out from; empty without them.
+def _bearing_section(bearings):
+    if not bearings:
+        return ""
+    n = bearings["bearings_per_end"]
+    longitudinal, transverse = bearings["longitudinal"], bearings["transverse"]
+    elastomeric = bearings["kind"] == "elastomeric"
+    char_rows = [[action.capitalize(), f"{f['applied']:.1f}", f"{f['fixed']:.1f}", f"{f['free']:.1f}", f"{f['fixed'] / n:.1f}", f"{f['free'] / n:.1f}"]
+                 for action, f in longitudinal["characteristic"].items()]
+    uls_rows = [[name, f"{f['applied']:.1f}", f"{f['friction_factor']:.2f}", f"{f['fixed']:.1f}", f"{f['free']:.1f}", f"{f['fixed'] / n:.1f}", f"{f['free'] / n:.1f}"]
+                for name, f in longitudinal["ultimate"].items()]
+    trans_rows = ([[f"{action.capitalize()} (unfactored)", f"{f['applied']:.1f}", f"{f['each_end']:.1f}"] for action, f in transverse["characteristic"].items()]
+                  + [[f"ULS {name}", f"{f['applied']:.1f}", f"{f['each_end']:.1f}"] for name, f in transverse["ultimate"].items()])
+    ends = ["Fixed end (kN)", "Free end (kN)", "Per fixed bearing (kN)", "Per free bearing (kN)"]
+    if elastomeric:
+        ends = ["Left end (kN)", "Right end (kN)", "Per left bearing (kN)", "Per right bearing (kN)"]
+        rule = (r"Identical elastomeric bearings at both ends (IRC:6-2017 cl. 211.5.1.3): each end $F_h/2 + V_r l_{tc}$.")
+    else:
+        rule = (r"Fixed and free bearings (IRC:6-2017 cl. 211.5.1.1), free bearing " + bearings["kind"]
+                + r": fixed end the greater of $F_h - \mu(R_g + R_q)$ and $F_h/2 + \mu(R_g + R_q)$, free end $\mu(R_g + R_q)$, "
+                + r"case (i) also with the live load off the span. $R_g$ = " + f"{bearings['free_end_dead_kn']:.1f}"
+                + r" kN (dead load at the free end), $R_q$ = " + f"{bearings['free_end_live_kn']:.1f}"
+                + r" kN (the hardest-braking vehicles at the free end, without impact).")
+    notes = [rule]
+    if bearings.get("seismic_coefficient") is not None:
+        notes.append(r"Seismic forces on bearings use $R = 1$ (IRC:6-2017 Table 20): $A_h$ = " + f"{bearings['seismic_coefficient']:.4f}.")
+    notes.append(r"ULS per Annex B Table B.2: friction and the elastomer's restraint are thermal loads (Note 5), factored as the "
+                 r"thermal load; wind and thermal are kept together (conservative). Totals are over the " + str(n)
+                 + r" bearings of each end; per bearing assumes identical bearings sharing equally (to be confirmed per IRC:83).")
+    pads = bearings.get("elastomer")
+    if pads:
+        notes.append(r"Deck movement at each end $l_{tc}$ = " + f"{pads['movement_m'] * 1000:.1f}" + r" mm: temperature "
+                     + f"{pads['thermal_m'] * 1000:.1f}" + r" mm (IRC:6 cl. 215) and slab shrinkage " + f"{pads['shrinkage_m'] * 1000:.1f}"
+                     + r" mm (IRC:112 cl. 6.4.2.6, RH " + f"{pads['relative_humidity_pct']:.0f}"
+                     + r"\,\% from IRC:112 Table A7-1). $V_r$ = " + f"{pads['shear_rating_kn_per_m']:.0f}" + r" kN/m per end, "
+                     + ("from the entered pad." if pads["pad_given"] else
+                        r"from pads sized under each girder at 10 MPa mean pressure, 0.7 shear strain and G = 1 MPa (IRC:83 Part II values, to be verified)."))
+    return (r"""
+
+\vspace{1em}
+""" + render_report_table("Longitudinal Forces at Bearings (unfactored)", char_rows, headers=["Action", "Applied Fh (kN)", *ends],
+                          align=["L", "C", "C", "C", "C", "C"]) + r"""
+
+\vspace{1em}
+""" + render_report_table("Longitudinal Forces at Bearings (ULS)", uls_rows, headers=["Combination", "Fh (kN)", "Friction factor", *ends],
+                          align=["L", "C", "C", "C", "C", "C", "C"]) + r"""
+
+\vspace{1em}
+""" + render_report_table("Transverse Forces at Bearings", trans_rows, headers=["Action", "Applied (kN)", "Each end (kN)"],
+                          align=["L", "C", "C"]) + "\n\n" + "\n\n".join(r"\noindent " + note for note in notes))
+
 def ch3_loads(input_dict, output_dict=None):
     output_dict = output_dict if output_dict is not None else {}
     # Live load vehicle names mapping
@@ -489,16 +542,6 @@ def ch3_loads(input_dict, output_dict=None):
         ["Horizontal Seismic Force (transverse)", _render_value(output_dict, KEY_SL_FORCE_TRANSVERSE, " kN")],
         ["Vertical Seismic Force (Feq,Y)", _render_value(output_dict, KEY_SL_FORCE_VERTICAL, " kN")],
     ]
-    bearings = output_dict.get(KEY_BR_HORIZONTAL_FORCES)
-    bearing_rows = [] if not bearings else [
-        [action.capitalize(), f"{forces['applied']:.1f}", f"{forces['fixed']:.1f}", f"{forces['free']:.1f}"]
-        for action, forces in bearings["actions"].items()]
-    bearing_note = "" if not bearings else (
-        r"\noindent IRC:6-2017 cl. 211.5.1.1, simply supported span on stiff supports, free bearing: "
-        + bearings["surface"] + r". Fixed end: greater of $F_h - \mu(R_g + R_q)$ and $F_h/2 + \mu(R_g + R_q)$; free end: "
-        + r"$\mu(R_g + R_q)$. $R_g$ = " + f"{bearings['free_end_dead_kn']:.1f}" + r" kN (dead load at the free end), $R_q$ = "
-        + f"{bearings['free_end_live_kn']:.1f}" + r" kN (the braking vehicles at the free end, without impact). The fixed end is "
-        + r"also taken with the live load off the span. Forces are characteristic, totals over all girders at each end.")
     temperature_rows = [
         ["Maximum Shade Temperature", _render_value(input_dict, 'shade_temp_max') + r" $^\circ$C"],
         ["Minimum Shade Temperature", _render_value(input_dict, 'shade_temp_min') + r" $^\circ$C"],
@@ -545,12 +588,7 @@ This section summarizes all loads applied to the bridge and the load combination
 """ + render_parameter_value_table("Earthquake Load (EL) --- per IRC 6", earthquake_rows, longtable=True) + r"""
 
 \vspace{1em}
-""" + render_parameter_value_table("Temperature Load (TL) --- per IRC 6", temperature_rows) + ((r"""
-
-\vspace{1em}
-""" + render_report_table("Longitudinal Forces at Bearings (unfactored)", bearing_rows,
-                          headers=["Action", "Applied Fh (kN)", "Fixed end (kN)", "Free end (kN)"],
-                          align=["L", "C", "C", "C"]) + "\n\n" + bearing_note) if bearing_rows else "") + r"""
+""" + render_parameter_value_table("Temperature Load (TL) --- per IRC 6", temperature_rows) + _bearing_section(output_dict.get(KEY_BR_HORIZONTAL_FORCES)) + r"""
 
 \vspace{1em}
 """ + render_report_table(lc_caption, lc_rows, headers=["combination ID", "load cases"], align=["C", "L"], longtable=True, escape=False) + r"""

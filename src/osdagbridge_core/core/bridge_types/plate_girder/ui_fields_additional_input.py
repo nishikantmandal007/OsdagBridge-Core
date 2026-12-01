@@ -1216,11 +1216,24 @@ SUPPORT_CONDITIONS_SCHEMA = {
                     "fields":
                     [{
                         "id": KEY_SC_FREE_BEARING,
-                        "label": "Free Bearing Surface",
+                        "label": "Bearing Type",
                         "type": TYPE_COMBOBOX,
                         "choices": VALUES_FREE_BEARING,
-                        "tooltip": "Sliding surface of the right (free) bearing: sets the friction coefficient of IRC:6-2017 cl. 211.5.1.1",
+                        "tooltip": "Sliding surface of the right (free) bearing, which sets the friction of IRC:6-2017 cl. 211.5.1.1; "
+                                   "or identical elastomeric bearings at both ends (cl. 211.5.1.3)",
                     }]},
+            ],
+        },
+
+        {
+            "column": 0,
+            "title":  "Elastomeric Pad (optional)",
+            "rows": [
+                {"fields": [{"id": key, "label": label, "type": TYPE_TEXTBOX, "placeholder": "Auto",
+                             "tooltip": "Used for elastomeric bearings only. Leave all blank to size a pad under each girder from its "
+                                        "reaction and the deck's temperature and shrinkage movement"}]}
+                for key, label in ((KEY_SC_PAD_LENGTH, "Pad Length (mm)"), (KEY_SC_PAD_WIDTH, "Pad Width (mm)"),
+                                   (KEY_SC_PAD_RUBBER, "Total Elastomer Thickness (mm)"), (KEY_SC_PAD_SHEAR_MODULUS, "Shear Modulus G (MPa)"))
             ],
         },
 

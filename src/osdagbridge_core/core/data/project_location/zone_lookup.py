@@ -208,3 +208,44 @@ def shapefiles_available() -> Dict[str, bool]:
         "wind_zones": os.path.exists(WIND_SHAPEFILE),
         "seismic_zones": os.path.exists(SEISMIC_SHAPEFILE)
     }
+
+
+HUMIDITY_FILE = os.path.join(os.path.dirname(__file__), "relative_humidity_irc112.json")
+
+
+# a station name as both tables can be matched on: upper case, without a bracketed alias
+def _station_key(name: str) -> str:
+    return name.split("(")[0].strip().upper()
+
+
+def get_relative_humidity_for_coordinates(lat: float, lon: float) -> Dict[str, Any]:
+    """Average annual relative humidity (%) of the nearest station with a reading (IRC:112-2020 Table A7-1), located through the
+    weather database's station coordinates; the mean of the table's two readings, or the one it gives.
+
+    Returns ``{"relative_humidity": float | None, "nearest_station": str | None, "distance_km": float | None}``.
+    """
+    import json
+    import math
+    import sqlite3
+
+    result = {"relative_humidity": None, "nearest_station": None, "distance_km": None}
+    db_path = os.path.join(os.path.dirname(__file__), "weather.sqlite")
+    if not (os.path.exists(HUMIDITY_FILE) and os.path.exists(db_path)):
+        return result
+    with open(HUMIDITY_FILE) as f:
+        readings = {_station_key(name): [v for v in (a, b) if v is not None] for name, a, b in json.load(f)["stations"]}
+    with sqlite3.connect(db_path) as db:
+        located = db.execute("SELECT station, latitude, longitude FROM stations WHERE latitude IS NOT NULL AND longitude IS NOT NULL").fetchall()
+    best = None
+    for station, s_lat, s_lon in located:
+        values = readings.get(_station_key(station))
+        if not values:
+            continue
+        p1, p2, dl = math.radians(lat), math.radians(float(s_lat)), math.radians(float(s_lon) - lon)
+        cos_angle = math.sin(p1) * math.sin(p2) + math.cos(p1) * math.cos(p2) * math.cos(dl)
+        km = 6371.0 * math.acos(max(-1.0, min(1.0, cos_angle)))
+        if best is None or km < best[0]:
+            best = (km, station, sum(values) / len(values))
+    if best is not None:
+        result.update(relative_humidity=best[2], nearest_station=best[1], distance_km=best[0])
+    return result

@@ -6,7 +6,9 @@ from setu import (AddedDeadLoads, Bearings, Bracing, BridgeInput, Concrete, Deck
                   Steel, TemperatureSite, WindSite)
 from setu.builder.mesh import stations_along_span
 from setu.irc6.wind import CYCLONE_COAST, INLAND, OFFSHORE, drag_depth_m, exposed_depth_m, service_drag_coefficient
+from setu.irc6.bearings import ELASTOMERIC
 from setu.postprocess.construction import ConstructionLoads
+from osdagbridge_core.data.project_location.zone_lookup import get_relative_humidity_for_coordinates
 from osdagbridge_core.bridge_types.plate_girder.analyser import BridgeGrillageModel
 from osdagbridge_core.utils import common as C
 from osdagbridge_core.utils.codes.irc6_2017 import IRC6_2017
@@ -42,9 +44,33 @@ def mesh_settings(d):
     return MeshSettings(None, across_m, element_length_m=along_m, support_element_length_m=support_m, support_zone_m=zone_m)
 
 
-# The free (right) bearing's sliding surface for IRC:6 cl. 211.5.1.1; inputs saved before the field existed get the default.
+# The bearings for IRC:6 cl. 211.5.1: the free end's sliding surface or elastomeric pads at both ends; inputs saved before the field
+# existed get the default. A pad is used when its length, width and rubber thickness are all entered (mm), else one is sized; a blank
+# shear modulus takes setu's default. The site's humidity (IRC:112 Table A7-1) comes from the project location.
 def bearings(d):
-    return Bearings(d.get(C.KEY_SC_FREE_BEARING) or C.VALUES_FREE_BEARING[0])
+    kind = d.get(C.KEY_SC_FREE_BEARING) or C.VALUES_FREE_BEARING[0]
+    if kind == C.ELASTOMERIC_BEARINGS:
+        kind = ELASTOMERIC
+    pad = [optional_float(d.get(key)) for key in (C.KEY_SC_PAD_LENGTH, C.KEY_SC_PAD_WIDTH, C.KEY_SC_PAD_RUBBER)]
+    pad = [v / 1000 for v in pad] if all(v is not None for v in pad) else [None] * 3
+    return Bearings(kind, pad_length_m=pad[0], pad_width_m=pad[1], rubber_thickness_m=pad[2],
+                    shear_modulus_mpa=optional_float(d.get(C.KEY_SC_PAD_SHEAR_MODULUS)), relative_humidity_pct=site_humidity(d))
+
+
+# a number entered in a field, or None when it is left blank
+def optional_float(value):
+    if value is None or str(value).strip() == "":
+        return None
+    return float(value)
+
+
+# the project location's average relative humidity (IRC:112 Table A7-1, nearest station); None without coordinates
+def site_humidity(d):
+    weather = (d.get(C.KEY_PROJECT_LOCATION) or {}).get("weather_data") or {}
+    lat, lon = weather.get("latitude"), weather.get("longitude")
+    if lat in (None, "") or lon in (None, ""):
+        return None
+    return get_relative_humidity_for_coordinates(float(lat), float(lon))["relative_humidity"]
 
 
 # Each girder's resolved plates in metres. The web is the overall depth less both flanges, as the designer takes it: the stored

@@ -50,7 +50,7 @@ def solve(bridge_in, wind, seismic, temperature, braking_height_m, workers, bear
     tracker.finish()
     report = report_forces(forces)
     if bearings is not None:
-        report[C.KEY_BR_HORIZONTAL_FORCES] = dict(horizontal_bearing_forces(bridge_in, values.girders, forces, bearings), surface=bearings.kind)
+        report[C.KEY_BR_HORIZONTAL_FORCES] = horizontal_bearing_forces(bridge_in, values.girders, forces, bearings, seismic, temperature)
     return values, report
 
 

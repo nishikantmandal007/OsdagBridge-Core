@@ -118,6 +118,7 @@ from osdagbridge_core.core.utils.common import (
     KEY_DS_STUD_HEIGHT, KEY_DS_STUD_COUNT, KEY_DS_STUD_TRANSVERSE_SPACING,
 
     KEY_SC_LEFT_SUPPORT, KEY_SC_RIGHT_SUPPORT, KEY_SC_BEARING_LENGTH, KEY_SC_FREE_BEARING, VALUES_FREE_BEARING,
+    KEY_SC_PAD_LENGTH, KEY_SC_PAD_WIDTH, KEY_SC_PAD_RUBBER, KEY_SC_PAD_SHEAR_MODULUS,
 
     KEY_PL_SELF_WEIGHT_FACTOR, KEY_LL_IRC_CLASS_A, KEY_LL_IRC_70R_WHEELED, KEY_LL_IRC_70R_TRACKED,
     # KEY_LL_IRC_AA_WHEELED, KEY_LL_IRC_AA_TRACKED,
@@ -394,6 +395,8 @@ def _update_support_conditions_defaults(input_dict: dict) -> None:
     _update(KEY_SC_RIGHT_SUPPORT,  "Roller")
     _update(KEY_SC_BEARING_LENGTH, "400.00")
     _update(KEY_SC_FREE_BEARING,   VALUES_FREE_BEARING[0])
+    for key in (KEY_SC_PAD_LENGTH, KEY_SC_PAD_WIDTH, KEY_SC_PAD_RUBBER, KEY_SC_PAD_SHEAR_MODULUS):
+        _update(key, "")  # blank: sized automatically
 
 def _update_design_options_defaults(input_dict: dict) -> None:
     """Fill Design Options tab keys that are None with schema defaults."""
