@@ -10,7 +10,10 @@ from osdagbridge_core.core.utils.common import (
     KEY_STRUCTURE_TYPE,
     KEY_TS_DECK_THICKNESS,
     KEY_TS_GIRDER_SPACING,
-    KEY_TS_NO_OF_GIRDERS
+    KEY_TS_NO_OF_GIRDERS,
+    KEY_ANALYSIS_ENGINE,
+    ENGINE_SETU,
+    ENGINE_OSPGRILLAGE,
 )
 
 
@@ -129,6 +132,8 @@ def executive_summary(input_dict, output_dict, fig_paths) -> str:
     cb_results     = output_dict.get("crossbracing_design_results", {}) or {}
     ed_results     = output_dict.get("end_diaphragm_design_results", {}) or {}
 
+    _engine_name = "OSPGrillage" if str(input_dict.get(KEY_ANALYSIS_ENGINE, ENGINE_SETU)) == ENGINE_OSPGRILLAGE else "setu"
+
     # Overall Design Status: girder checks only; Pass if every check passes,
     # otherwise Fail with the names of the failing checks. Each check carries a
     # pre-computed {name, dcr, status}.
@@ -180,6 +185,13 @@ def executive_summary(input_dict, output_dict, fig_paths) -> str:
         key=lambda entry: entry[0],
         default=(None, "", ""),
     )
+    # Overall status covers every component, not the girders alone.
+    for _ur, _component, _check in component_checks[1:]:
+        _label = f"{_component}: {_check}" if _check else _component
+        if _ur is not None and _ur > 1.0 and _label not in failing:
+            failing.append(_label)
+    if per_girder and failing:
+        overall_design_status = "Fail (" + ", ".join(failing) + ")"
     gov = _tex(f"{component}: {check}" if check else component)
     ur = _tex(f"{max_ur:.2f} ({component})") if max_ur is not None else ""
 
@@ -230,20 +242,21 @@ def executive_summary(input_dict, output_dict, fig_paths) -> str:
               r'\hline' + '\n'
               r'\end{tabular}')
 
-    gov_text = f"{component}: {check}" if check else component
-    gov_e2 = " ".join(
-        rf"{{\sbox{{0}}{{{_tex(word)}}}\ifdim\wd0>\linewidth\relax "
-        + r"\allowbreak{}".join(_tex(char) for char in word)
-        + rf"\else {_tex(word)}\fi}}"
-        for word in gov_text.split()
-    )
+    # Each girder's own governing check and UR (the deck and bracing have their own rows in Table E.3).
+    def _girder_governing(i):
+        checks = (per_girder.get(f"G{i}") or {}).get("checks") or []
+        worst = max(checks, key=lambda c: c.get("dcr") or 0.0, default=None)
+        if worst is None:
+            return "---", "---"
+        return _tex(str(worst.get("name", ""))), f"{float(worst.get('dcr') or 0.0):.2f}"
+    g_gov = [_girder_governing(i) for i in range(1, n_cols + 1)]
 
     table1 = render_report_table(
         "Final Bridge Geometry (after optimization)",
         [["Member ID"] + [mid for _, mid in labels],
          ["Section Designation"] + [sec] * n_cols,
-        [r"Govern-\linebreak{}ing\linebreak{}Check"] + [gov_e2] * n_cols,
-         [r"Utiliza-\linebreak{}tion Ratio"] + [ur] * n_cols],
+        [r"Govern-\linebreak{}ing\linebreak{}Check"] + [g for g, _ in g_gov],
+         [r"Utiliza-\linebreak{}tion Ratio"] + [u for _, u in g_gov]],
         headers=[""] + [lbl for lbl, _ in labels],
         widths=[1.6] + [1.25] * n_cols,
         align=["L"] + ["C"] * n_cols,
@@ -323,7 +336,7 @@ This section provides a concise summary of the bridge design, key inputs, govern
 
 \begin{itemize}
 \item Additional inputs not provided by the user were assumed by software per IRC/IS code defaults or practical consideration.
-\item Grillage analysis was performed using OSPGrillage assuming simply supported I-girders.
+\item Grillage analysis was performed using """ + _engine_name + r""" assuming simply supported I-girders.
 \item Substructure and foundation design are not included in this report.
 \item Splice connections and bearings are not designed in this version.
 \end{itemize}

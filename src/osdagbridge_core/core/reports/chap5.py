@@ -15,6 +15,7 @@ from osdagbridge_core.core.utils.common import (
     KEY_MP_STIFFENER_LONGITUDINAL,
     CHECK_NAME_ULS_SHEAR_BUCKLING,
     CHECK_NAME_LTB_CONSTRUCTION,
+    CHECK_NAME_LTB_GIRDER_SW,
     KEY_TD_CB_SECTION_PROPS_BRACING,
     KEY_TD_CB_SECTION_PROPS_BOTTOM_CHORD,
     KEY_TD_CB_SECTION_PROPS_TOP_CHORD,
@@ -466,6 +467,14 @@ def ch5_design_checks(checks_data, bridge, chart_paths=None, girder_details=None
             [r"LTB Resistance, $M_b$", r"$\chi_{LT}\,M_p$", _render_value(girder_output, KEY_SD_LTB_MB, " kN-m"), "---"],
             [r"$M_u \leq M_b$", r"$M_u / M_b$", _ltb_ur_str, _ltb_status],
         ]
+        # Stage 1: the girder alone under its own weight, unbraced over the span.
+        _, ltb1 = _governing_check(per_girder_checks.get(girder) or {}, 5, CHECK_NAME_LTB_GIRDER_SW)
+        if ltb1:
+            _s1_status = r"\textcolor{red}{FAIL}" if ltb1.get("status") == "FAIL" else (ltb1.get("status") or "---")
+            t56_items += [
+                [r"Stage 1 LTB Resistance, $M_b$ ($L_{LT}$ = span)", r"$\chi_{LT}\,M_p$", f"{ltb1.get('capacity')} kN-m", "---"],
+                [r"Stage 1: $M_u \leq M_b$ (girder self weight)", r"$M_u / M_b$", f"{float(ltb1.get('dcr')):.2f}", _s1_status],
+            ]
         t56_groups.append((lbl, t56_items))
 
     # Generate Table 5.7 rows
@@ -757,9 +766,15 @@ def ch5_design_checks(checks_data, bridge, chart_paths=None, girder_details=None
 
     # The flat KEY_SD_FATIGUE_* values belong to the controlling girder only,
     # while Table 5.12 rows are per-girder — so name the girder in the text.
-    _fat_g_ref = f" ({_tex(str(_ctrl_girder))})" if _ctrl_girder else ""
+    # Work the example for the girder with the largest normal stress range, which governs normal fatigue
+    # (the section and so f_fd are the same; only the range differs between girders).
+    _fat_ranges = {g: (r.get("demand") or {}).get("stress_range_MPa") for g, r in
+                   ((bridge.output_dict.get("design_results") or {}).get("per_girder") or {}).items()}
+    _fat_ranges = {g: v for g, v in _fat_ranges.items() if v is not None}
+    _fat_girder = max(_fat_ranges, key=_fat_ranges.get) if _fat_ranges else _ctrl_girder
+    _fat_g_ref = f" ({_tex(str(_fat_girder))})" if _fat_girder else ""
 
-    _fat_stress_range = _dr_511.get(KEY_SD_FATIGUE_STRESS_RANGE_MPA)
+    _fat_stress_range = _fat_ranges.get(_fat_girder, _dr_511.get(KEY_SD_FATIGUE_STRESS_RANGE_MPA))
     _fat_mu_r         = _dr_511.get(KEY_SD_FATIGUE_MU_R)
     _fat_gamma_mft    = bridge.output_dict.get(KEY_DO_GAMMA_MF)
     _fat_ff           = _dr_511.get(KEY_SD_FATIGUE_FF_MPA)
@@ -775,7 +790,7 @@ def ch5_design_checks(checks_data, bridge, chart_paths=None, girder_details=None
     \medskip
     \noindent\textbf{{Supporting Calculations}}
     \small
-    Fatigue calculation for the controlling girder{_fat_g_ref}. $\Delta\sigma$ is the
+    Fatigue calculation for the governing girder{_fat_g_ref}. $\Delta\sigma$ is the
     normal stress RANGE at the worst section produced by the fatigue vehicle
     (IRC:6 Cl.204.6) traversing the span, referred to the short-term composite
     section modulus --- not the total stress under any single load combination.
@@ -859,17 +874,18 @@ def ch5_design_checks(checks_data, bridge, chart_paths=None, girder_details=None
         ctrl = max(checks, key=lambda c: c.get("dcr") or 0.0)
 
         # Worst real load case for the controlling check id (skip Envelope pseudo-LCs)
-        ctrl_lc, best_dcr = None, None
+        ctrl_lc, best_dcr, seen_dcrs = None, None, set()
         for lc_name, lc_data in (g_data.get("per_lc") or {}).items():
             if str(lc_name).lower().startswith("envelope"):
                 continue
             for chk in lc_data.get("checks") or []:
-                if chk.get("id") == ctrl.get("check_id"):
+                if chk.get("id") == ctrl.get("check_id") and chk.get("name", chk.get("label")) == ctrl.get("name"):
                     d = chk.get("dcr") or 0.0
+                    seen_dcrs.add(round(d, 6))
                     if best_dcr is None or d > best_dcr:
                         best_dcr, ctrl_lc = d, lc_name
-        if ctrl_lc is None:
-            ctrl_lc = (g_data.get("demand") or {}).get("governing_combination") or ""
+        if ctrl_lc is None or len(seen_dcrs) == 1:
+            ctrl_lc = "---"  # a geometric or construction-stage check: no load combination drives it
 
         g_summary_rows.append([lbl, _tex(str(ctrl_lc)), _tex(str(ctrl.get("name", ""))),
                                _with_unit(ctrl.get("demand"), ctrl.get("demand_unit")),

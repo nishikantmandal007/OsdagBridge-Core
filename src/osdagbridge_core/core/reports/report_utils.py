@@ -49,6 +49,7 @@ from osdagbridge_core.utils.common import (
     KEY_SD_SHEAR_KV,
     KEY_SD_SHEAR_LAMBDA_W,
     KEY_SD_SHEAR_TAU_B,
+    KEY_SD_SHEAR_VCR,
     KEY_SD_PANEL_CD,
     KEY_SD_HIGH_SHEAR,
     KEY_SD_MN_AXIAL,
@@ -94,12 +95,13 @@ def _stored_shear_details(record, buckling_check):
     _, shear_check = _governing_check(record, 2, CHECK_NAME_ULS_SHEAR)
     values = {}
     notes = [(KEY_SD_SHEAR_AV, "Av", (shear_check or {}).get("note") or "")]
-    if buckling_check.get("name", buckling_check.get("label")) == CHECK_NAME_ULS_SHEAR_BUCKLING:
+    if buckling_check.get("name", buckling_check.get("label")) in (CHECK_NAME_ULS_SHEAR_BUCKLING, CHECK_NAME_ULS_SHEAR):
         note = buckling_check.get("note") or ""
         notes.extend((key, label, note) for key, label in (
             (KEY_SD_SHEAR_KV, "Kv"),
             (KEY_SD_SHEAR_LAMBDA_W, "\u03bbw"),
             (KEY_SD_SHEAR_TAU_B, "\u03c4b"),
+            (KEY_SD_SHEAR_VCR, "Vcr"),
         ))
     for key, label, note in notes:
         match = re.search(r"\b" + re.escape(label) + r"=([0-9]+(?:\.[0-9]+)?)(?![\d.])", note)
@@ -199,21 +201,21 @@ def get_girder_report_details(backend):
                 capacities[case] = engine.capacity if engine is not None else None
             return capacities[case]
 
+        # Classification, LTB properties and the stiffener panel depend on the section, not the load case:
+        # any of the girder's own cases gives them, so take its governing combination.
+        section_case = (record.get("demand") or {}).get("governing_combination") or next(iter(cases), None)
         if girder != design_results.get("controlling_girder"):
-            case, _ = _governing_check(record, 5, CHECK_NAME_LTB_CONSTRUCTION)
-            capacity = capacity_for(case)
+            capacity = capacity_for(section_case)
             if capacity is not None:
                 values.update(_classification_fields(capacity.details))
                 values.update(_stage2_ltb_fields(capacity.details))
 
-        case, shear = _governing_check(record, 2, CHECK_NAME_ULS_SHEAR_BUCKLING)
-        if shear and shear.get("name", shear.get("label")) == CHECK_NAME_ULS_SHEAR_BUCKLING:
-            capacity = capacity_for(case)
-            if capacity is not None:
-                panel = (capacity.details.get("shear_buckling") or {}).get("c_mm")
-                depth = (record.get("section") or {}).get("dw_mm")
-                if panel and depth and panel > 0 and depth > 0:
-                    values[KEY_SD_PANEL_CD] = round(panel / depth, 3)
+        capacity = capacity_for(section_case)
+        if capacity is not None:
+            panel = (capacity.details.get("shear_buckling") or {}).get("c_mm")
+            depth = (record.get("section") or {}).get("dw_mm") or design_results.get("dw_mm")
+            if panel and depth and panel > 0 and depth > 0:
+                values[KEY_SD_PANEL_CD] = round(panel / depth, 3)
 
         for check_id in (3, 4):
             case, check = _governing_check(record, check_id)
@@ -431,7 +433,7 @@ def render_analysis_demands_table(body_latex):
 \multirow{2}{*}{\makecell{\textbf{Load}\\\textbf{Case/}\\\textbf{Comb.}}}
 & \multicolumn{3}{c|}{\textbf{Bending Moment}}
 & \multicolumn{3}{c|}{\textbf{Shear Force}}
-& \multicolumn{2}{c|}{\textbf{Reaction at Supports}}\\
+& \multicolumn{2}{c|}{\textbf{Total Reaction at Supports}}\\
 \cline{2-9}
 & \makecell{\textbf{Max}\\\textbf{(kNm)}}
 & \textbf{Girder}

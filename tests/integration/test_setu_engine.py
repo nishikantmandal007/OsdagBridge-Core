@@ -911,7 +911,7 @@ def test_plotted_values_are_setus(setu_geometry):
         # A state governing another section can beat this section's search slightly: the search samples positions.
         assert design.value * (1 - 1e-6) <= envelope[station] <= design.value * (1 + 5e-4)
     left, right = b._reaction_summary["SW"]["left_kN"], b._reaction_summary["SW"]["right_kN"]
-    assert left < 0 < right, "reactions keep ospgrillage's signs: left as Vy_i, right as -Vy_j"
+    assert left > 0 and right > 0 and left == pytest.approx(right, rel=1e-3), "self weight: two upward reactions"
 
 
 # Every OsdagBridge figure, the graph engine and the report's figures draw from the setu dataset.

@@ -1279,7 +1279,8 @@ def build_forces_summary(result_handler, load_effects_cache: dict) -> dict:
             eid_start, n1_start, _ = element_map[0]
             eid_end,   _,  n2_end  = element_map[-1]
             try:
-                ra = float(ds.sel(
+                # Upward reaction = −(end shear) at both ends, so a downward load gives two positive reactions.
+                ra = -float(ds.sel(
                     Loadcase=lc, Element=eid_start, Component="Vy_i"
                 )["forces"]) / 1000.0
                 rb = -float(ds.sel(

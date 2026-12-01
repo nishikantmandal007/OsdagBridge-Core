@@ -55,6 +55,7 @@ from osdagbridge_core.core.utils.common import (
     KEY_WC_LD_LANE_TABLE_COUNT,
     KEY_WC_MATERIAL,
     KEY_WC_THICKNESS,
+    KEY_WC_DENSITY,
     KEY_WL_AVG_EXPOSED_HEIGHT,
     KEY_WL_BASIC_WIND_SPEED,
     KEY_WL_HOURLY_MEAN_WIND,
@@ -86,6 +87,16 @@ from osdagbridge_core.core.reports.report_utils import (
     _tex, _render_value, render_report_table,
     render_parameter_value_table
 )
+
+
+def _wc_load(input_dict):
+    """Wearing course pressure (kN/m²) = thickness × density, with the material and thickness it comes from."""
+    try:
+        t_mm, rho = float(input_dict[KEY_WC_THICKNESS]), float(input_dict[KEY_WC_DENSITY])
+    except (KeyError, TypeError, ValueError):
+        return "Not available"
+    return (f"{t_mm / 1000 * rho:.2f} kN/m$^2$ ({_render_value(input_dict, KEY_WC_MATERIAL)}, "
+            f"{t_mm:g} mm $\\times$ {rho:g} kN/m$^3$)")
 
 def _analysis_notes(output_dict):
     """What the setu engine assumed or did not follow, stated in the report; empty for ospgrillage."""
@@ -443,7 +454,7 @@ def ch3_loads(input_dict, output_dict=None):
         ["Self-Weight Factor", _render_value(input_dict, KEY_PL_SELF_WEIGHT_FACTOR)],
     ]
     surfacing_rows = [
-        ["Wearing Course Load", _render_value(input_dict, KEY_WC_MATERIAL) + " x " + _render_value(input_dict, KEY_WC_THICKNESS)],
+        ["Wearing Course Load", _wc_load(input_dict)],
         ["Additional SIDL (Crash Barrier)", _render_value(input_dict, KEY_CB_LOAD) + " kN/m per barrier"],
         ["Railing Load", _render_value(input_dict, KEY_RL_LOAD_VALUE) + r" kN/m\sdstar{}"],
     ]
