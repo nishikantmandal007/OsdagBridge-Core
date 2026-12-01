@@ -1212,6 +1212,15 @@ SUPPORT_CONDITIONS_SCHEMA = {
                         "choices": ["Fixed", "Pinned", "Roller"],
                         "enabled_choices": ["Roller"],
                     }]},
+                {
+                    "fields":
+                    [{
+                        "id": KEY_SC_FREE_BEARING,
+                        "label": "Free Bearing Surface",
+                        "type": TYPE_COMBOBOX,
+                        "choices": VALUES_FREE_BEARING,
+                        "tooltip": "Sliding surface of the right (free) bearing: sets the friction coefficient of IRC:6-2017 cl. 211.5.1.1",
+                    }]},
             ],
         },
 

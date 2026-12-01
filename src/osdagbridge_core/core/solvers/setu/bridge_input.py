@@ -1,7 +1,7 @@
 import math
 import re
 
-from setu import (AddedDeadLoads, Bracing, BridgeInput, Concrete, DeckCrossSection,
+from setu import (AddedDeadLoads, Bearings, Bracing, BridgeInput, Concrete, DeckCrossSection,
                   DeckSlab, Girders, MeshSettings, PlateGirderSection, SeismicSite,
                   Steel, TemperatureSite, WindSite)
 from setu.builder.mesh import stations_along_span
@@ -40,6 +40,11 @@ def mesh_settings(d):
         raise ValueError(f"mesh must be one of {', '.join(C.MESH_PRESETS)}, got {name!r}: choose it again in Additional Inputs")
     along_m, support_m, zone_m, across_m = C.MESH_PRESETS[name]
     return MeshSettings(None, across_m, element_length_m=along_m, support_element_length_m=support_m, support_zone_m=zone_m)
+
+
+# The free (right) bearing's sliding surface for IRC:6 cl. 211.5.1.1; inputs saved before the field existed get the default.
+def bearings(d):
+    return Bearings(d.get(C.KEY_SC_FREE_BEARING) or C.VALUES_FREE_BEARING[0])
 
 
 # Each girder's resolved plates in metres. The web is the overall depth less both flanges, as the designer takes it: the stored

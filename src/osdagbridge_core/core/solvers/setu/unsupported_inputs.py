@@ -90,9 +90,9 @@ def simplifications(bridge):
     # setu holds the deck along the span at one bearing only (girder (count - 1) // 2 at the left end): holding every girder there
     # adds a restraint couple that lowers the girder moments (measured -2.5 % on an edge girder), so the pinned line is modelled so.
     held = (bridge._girder_count() - 1) // 2 + 1
-    notes.append(f"The left support line is held along the span at G{held}'s bearing only: braking and longitudinal seismic go "
-                 f"through that bearing, which gives G{held} an end moment (the force times the bearing's depth below the girder's "
-                 f"centroid) and its bearing the whole longitudinal force; design that bearing and G{held}'s end for them")
+    notes.append(f"The left support line is held along the span at G{held}'s bearing only. Longitudinal loads (braking, seismic, "
+                 f"wind) are carried as axial force to the bearing level, so no girder end takes a moment from them; the bearing "
+                 f"forces follow IRC:6 cl. 211.5.1.1 (report, Longitudinal Forces at Bearings) with the forces totalled over each end")
     depths = {bridge._girder_value(C.KEY_MP_GIRDER_DEPTH, i) for i in range(bridge._girder_count())}
     if len(depths) > 1 and float(d[C.KEY_PROJECT_LOCATION]["weather_data"]["wind_speed"]):
         notes.append("Girders of different depths: automatic wind area, drag and height use the deepest girder")

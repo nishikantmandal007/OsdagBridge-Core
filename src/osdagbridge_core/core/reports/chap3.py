@@ -30,6 +30,7 @@ from osdagbridge_core.core.utils.common import (
     KEY_SL_DEAD_LOAD_VALUE,
     KEY_SL_DEAD_LOAD_WEIGHT,
     KEY_SL_FORCE_LONGITUDINAL,
+    KEY_BR_HORIZONTAL_FORCES,
     KEY_SL_FORCE_TRANSVERSE,
     KEY_SL_FORCE_VERTICAL,
     KEY_SL_HORIZONTAL_COEFF,
@@ -488,6 +489,16 @@ def ch3_loads(input_dict, output_dict=None):
         ["Horizontal Seismic Force (transverse)", _render_value(output_dict, KEY_SL_FORCE_TRANSVERSE, " kN")],
         ["Vertical Seismic Force (Feq,Y)", _render_value(output_dict, KEY_SL_FORCE_VERTICAL, " kN")],
     ]
+    bearings = output_dict.get(KEY_BR_HORIZONTAL_FORCES)
+    bearing_rows = [] if not bearings else [
+        [action.capitalize(), f"{forces['applied']:.1f}", f"{forces['fixed']:.1f}", f"{forces['free']:.1f}"]
+        for action, forces in bearings["actions"].items()]
+    bearing_note = "" if not bearings else (
+        r"\noindent IRC:6-2017 cl. 211.5.1.1, simply supported span on stiff supports, free bearing: "
+        + bearings["surface"] + r". Fixed end: greater of $F_h - \mu(R_g + R_q)$ and $F_h/2 + \mu(R_g + R_q)$; free end: "
+        + r"$\mu(R_g + R_q)$. $R_g$ = " + f"{bearings['free_end_dead_kn']:.1f}" + r" kN (dead load at the free end), $R_q$ = "
+        + f"{bearings['free_end_live_kn']:.1f}" + r" kN (the braking vehicles at the free end, without impact). The fixed end is "
+        + r"also taken with the live load off the span. Forces are characteristic, totals over all girders at each end.")
     temperature_rows = [
         ["Maximum Shade Temperature", _render_value(input_dict, 'shade_temp_max') + r" $^\circ$C"],
         ["Minimum Shade Temperature", _render_value(input_dict, 'shade_temp_min') + r" $^\circ$C"],
@@ -534,7 +545,12 @@ This section summarizes all loads applied to the bridge and the load combination
 """ + render_parameter_value_table("Earthquake Load (EL) --- per IRC 6", earthquake_rows, longtable=True) + r"""
 
 \vspace{1em}
-""" + render_parameter_value_table("Temperature Load (TL) --- per IRC 6", temperature_rows) + r"""
+""" + render_parameter_value_table("Temperature Load (TL) --- per IRC 6", temperature_rows) + ((r"""
+
+\vspace{1em}
+""" + render_report_table("Longitudinal Forces at Bearings (unfactored)", bearing_rows,
+                          headers=["Action", "Applied Fh (kN)", "Fixed end (kN)", "Free end (kN)"],
+                          align=["L", "C", "C", "C"]) + "\n\n" + bearing_note) if bearing_rows else "") + r"""
 
 \vspace{1em}
 """ + render_report_table(lc_caption, lc_rows, headers=["combination ID", "load cases"], align=["C", "L"], longtable=True, escape=False) + r"""

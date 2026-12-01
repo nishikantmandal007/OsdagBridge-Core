@@ -220,9 +220,9 @@ def test_vehicle_neither_engine_analyses(key, value):
 
 
 # Every setu run states its bearing layout: the deck is held along the span at one bearing (four girders: G2's).
-BEARING_NOTE = ("The left support line is held along the span at G2's bearing only: braking and longitudinal seismic go through that "
-                "bearing, which gives G2 an end moment (the force times the bearing's depth below the girder's centroid) and its bearing "
-                "the whole longitudinal force; design that bearing and G2's end for them")
+BEARING_NOTE = ("The left support line is held along the span at G2's bearing only. Longitudinal loads (braking, seismic, wind) are "
+                "carried as axial force to the bearing level, so no girder end takes a moment from them; the bearing forces follow "
+                "IRC:6 cl. 211.5.1.1 (report, Longitudinal Forces at Bearings) with the forces totalled over each end")
 
 
 # Inputs ospgrillage's analysis also ignores: the run goes ahead, and setu says what it did not follow.
@@ -336,6 +336,28 @@ def test_report_forces_and_case_bars(setu_bridge):
     assert uls["lc_type"] == "ULS" and uls["Mu_kNm"] == pytest.approx(traffic, rel=1e-3)
     assert engine.per_girder_demands["G1"].Mu_kNm > uls["Mu_kNm"]
     assert any("Class SV governs" in note and "G1" in note for note in setu_bridge.output_dict["setu_simplifications"])
+
+
+# IRC:6 cl. 211.5.1.1 bearing forces reach the report: every longitudinal action, the default PTFE surface, and the clause's split.
+def test_bearing_forces_reach_the_report(setu_bridge):
+    from setu.irc6.bearings import FRICTION, fixed_and_free_forces_kn
+
+    bearings = setu_bridge.output_dict[C.KEY_BR_HORIZONTAL_FORCES]
+    assert bearings["surface"] == "PTFE on stainless steel"
+    assert set(bearings["actions"]) == {"braking", "seismic", "wind"}
+    assert bearings["actions"]["seismic"]["applied"] == pytest.approx(setu_bridge.output_dict[C.KEY_SL_FORCE_LONGITUDINAL], abs=1e-3)
+    rg, rq = bearings["free_end_dead_kn"], bearings["free_end_live_kn"]
+    assert rg > 0 and rq > 0
+    for forces in bearings["actions"].values():
+        assert (forces["fixed"], forces["free"]) == pytest.approx(fixed_and_free_forces_kn(forces["applied"], rg, rq, FRICTION[bearings["surface"]]))
+    assert "Longitudinal Forces at Bearings" in " ".join(setu_bridge.output_dict["setu_simplifications"])
+
+
+# The Free Bearing Surface choices are exactly setu's cl. 211.5.1.1 surfaces, so any choice reaches setu.
+def test_free_bearing_choices_are_setus_surfaces():
+    from setu.irc6.bearings import FRICTION, DEFAULT_SLIDING_SURFACE
+
+    assert set(C.VALUES_FREE_BEARING) == set(FRICTION) and C.VALUES_FREE_BEARING[0] == DEFAULT_SLIDING_SURFACE
 
 
 # Peak memory grows as the deck is widened.

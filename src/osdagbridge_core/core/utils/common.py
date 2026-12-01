@@ -1034,6 +1034,7 @@ KEY_SC_TAB              = "support_conditions.tab"
 KEY_SC_LEFT_SUPPORT     = "support_conditions.left_support"
 KEY_SC_RIGHT_SUPPORT    = "support_conditions.right_support"
 KEY_SC_BEARING_LENGTH   = "support_conditions.bearing_length"
+KEY_SC_FREE_BEARING     = "support_conditions.free_bearing_surface"  # the roller end's sliding surface, IRC:6 cl. 211.5.1.1
 KEY_SC_LEFT_CAD         = "support_conditions.left_cad"
 KEY_SC_RIGHT_CAD        = "support_conditions.right_cad"
 
@@ -1620,6 +1621,11 @@ VALUES_RAILING_TYPE = ["IRC 5 - RCC Railing", "IRC 5 - Steel Railing", "Custom"]
 VALUES_CUSTOM_AXLE_TYPE = ["Single", "Bogie"]
 VALUES_FOOTPATH_PRESSURE_MODE = ["Automatic", "User-defined"]
 VALUES_SUPPORT_TYPE = ["Fixed", "Pinned"]
+# IRC:6-2017 cl. 211.5.1.1 friction surfaces of the free bearing, named as setu.irc6.bearings.FRICTION names them
+VALUES_FREE_BEARING = ["PTFE on stainless steel", "steel roller", "concrete roller", "steel on cast iron or steel on steel",
+                       "gray cast iron (Mechanite)", "concrete over concrete with bitumen"]
+# horizontal forces at the bearings (setu.horizontal_bearing_forces), for the report
+KEY_BR_HORIZONTAL_FORCES = "loading.bearings.horizontal_forces"
 
 #Sail thic
 SAIL_APPROVED_THICKNESS_VALUES=[

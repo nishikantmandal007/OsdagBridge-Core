@@ -1,6 +1,7 @@
 import os
 from time import perf_counter
 
+from setu.postprocess.bearing_forces import horizontal_bearing_forces
 from setu.postprocess.own_process import solve_in_own_process
 from osdagbridge_core.bridge_types.plate_girder.designer import BridgeConfig
 from osdagbridge_core.utils import common as C
@@ -8,7 +9,7 @@ from osdagbridge_core.utils.logger import bridge_logger
 from .free_memory import available_memory_gb
 from setu.irc6.temperature import effective_temperature_range
 from setu.irc6.wind import design_wind_speed_mps, wind_pressure_pa
-from .bridge_input import (bridge_input, construction_loads, construction_seismic_site, estimated_peak_gb, fill_unequal_depth_wind, normalise_gui_bracing,
+from .bridge_input import (bearings, bridge_input, construction_loads, construction_seismic_site, estimated_peak_gb, fill_unequal_depth_wind, normalise_gui_bracing,
                            reconcile_layout, seismic_site, temperature_site, wind_site, with_workers_gb, worker_gb, workers_that_fit)
 from .girder_demands import case_demand, deflections_cache, girder_demands
 from .live_load_report import live_load_report_values
@@ -40,13 +41,17 @@ def plan_run(d):
 
 
 # The whole analysis in its own process: Stop ends it at once and its memory returns to the system when it finishes.
-def solve(bridge_in, wind, seismic, temperature, braking_height_m, workers, **extras):
+# bearings: the setu Bearings whose IRC:6 cl. 211.5.1 horizontal forces the report prints; None leaves them out.
+def solve(bridge_in, wind, seismic, temperature, braking_height_m, workers, bearings=None, **extras):
     tracker = RunProgress(extras.get("special_vehicle", False), extras.get("construction") is not None)
     values, forces = solve_in_own_process(
         bridge_in, wind, seismic, temperature, braking_height_m, workers=workers,
         phase=tracker.phase, progress=tracker.counts, check=bridge_logger.check_cancel, **extras)
     tracker.finish()
-    return values, report_forces(forces)
+    report = report_forces(forces)
+    if bearings is not None:
+        report[C.KEY_BR_HORIZONTAL_FORCES] = dict(horizontal_bearing_forces(bridge_in, values.girders, forces, bearings), surface=bearings.kind)
+    return values, report
 
 
 # The design wind speed and pressure at the top of the superstructure (cl. 209.3, 209.3.5 as amended) for the report's wind table.
@@ -130,7 +135,7 @@ class SetuAnalysisEngine:
         workers = plan_run(bridge.input_dict)
         d = bridge.input_dict
         values, self.report_forces = solve(self.bridge_input, self.wind, self.seismic, self.temperature, float(d[C.KEY_LL_ECCENTRICITY]), workers,
-                                           special_vehicle=bool(d[C.KEY_LL_IRC_CLASS_SV]), construction=construction_loads(d),
+                                           bearings=bearings(d), special_vehicle=bool(d[C.KEY_LL_IRC_CLASS_SV]), construction=construction_loads(d),
                                            construction_seismic=construction_seismic_site(d))
         self.report_forces.update(wind_report(self.wind))
         self.report_forces.update(temperature_report(self.temperature))
