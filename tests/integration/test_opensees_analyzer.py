@@ -114,7 +114,7 @@ def test_input_mapping():
     assert (mapped.mesh.element_length_m, mapped.mesh.support_element_length_m, mapped.mesh.support_zone_m,
             mapped.mesh.target_size_across_width_m) == (0.5, 0.1, 1.5, 0.15)
     assert not mapped.cross_section.crowd_load and not mapped.cross_section.congestion
-    assert vars(mapped.added_dead_loads) == {"footpath_kpa": 0.0, "kerb_kn_per_m": 0.0, "median_kn_per_m": 0.0,
+    assert vars(mapped.added_dead_loads) == {"footpath_kpa": 0.0, "median_kn_per_m": 0.0,
                                              "crash_barrier_kn_per_m": float(d[C.KEY_CB_LOAD]), "railing_kn_per_m": 0.0}
     assert [(s.name, s.width_m) for s in mapped.cross_section.strips] == [
         ("crash_barrier_left", 0.45), ("carriageway", 7.5), ("crash_barrier_right", 0.45)]
@@ -194,10 +194,10 @@ def test_unanalysed_vehicle_stops(key, value):
     assert key in str(error.value)
 
 
-# Every analyzer run states its bearing layout: the deck is held along the span at one bearing (four girders: G2's).
-BEARING_NOTE = ("The left support line is held along the span at G2's bearing only: braking and longitudinal seismic go through that "
-                "bearing, which gives G2 an end moment (the force times the bearing's depth below the girder's centroid) and its bearing "
-                "the whole longitudinal force; design that bearing and G2's end for them")
+# Every analyzer run states its bearing layout: every girder held along the span at the left support, the centre one (four girders: G2) also across.
+BEARING_NOTE = ("Every girder is held along the span at the left support and free across, except G2, which is also held across at both "
+                "supports; the right support is free along the span. Braking and longitudinal seismic are shared by the left bearings; "
+                "transverse forces go to G2's two bearings")
 
 
 # Inputs ospgrillage's analysis also ignores: the run goes ahead, and the analyzer says what it did not follow.
@@ -645,8 +645,8 @@ def test_independent_dead_statics(analyzer_bridge):
     station_weight = (steel - girder) * length / bridge.bracing.station_count
     brace_x = np.linspace(0, length, bridge.bracing.station_count)
     steel_moment = girder * length ** 2 / 8 + station_weight * sum(np.minimum(brace_x, length - brace_x) / 2)
-    # IRC:6 Table 1 note as amended: wet concrete at its unit weight + 1 kN/m3
-    wet_moment = bridge.width_m() * bridge.deck.thickness_m * (bridge.concrete.unit_weight_kn_m3 + 1.0) * length ** 2 / 8
+    # the permanent slab at its hardened unit weight (the wet-concrete +1 kN/m3 is for the construction stage only)
+    wet_moment = bridge.width_m() * bridge.deck.thickness_m * bridge.concrete.unit_weight_kn_m3 * length ** 2 / 8
     for stage, expected, tolerance in (("steel self weight", steel_moment, 0.01), ("wet slab", wet_moment, 0.02)):
         forces = engine.design_values.dead.stages[stage].values()
         actual = sum(float(f.composite_moment_kn_m[np.argmin(abs(f.stations_m - length / 2))]) for f in forces)

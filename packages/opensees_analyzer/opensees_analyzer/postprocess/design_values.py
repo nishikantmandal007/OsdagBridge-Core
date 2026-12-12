@@ -394,7 +394,11 @@ def settle_braking(model, live, read, target, height_above_deck_m, surface=None)
         sign = adverse_sign(adverse)
         chosen = candidates[max(totals, key=lambda k: (sign * totals[k], -k))]  # the worst total, the earliest candidate on a tie
         if chosen is not critical:
-            chosen.searched = critical
+            # the chosen alternative is shared with other places, and the search's worst lists it: copy both so neither refers back
+            searched = copy.copy(critical)
+            searched.alternatives = []
+            chosen = copy.copy(chosen)
+            chosen.searched = searched
         settled[adverse] = chosen
     return settled
 
