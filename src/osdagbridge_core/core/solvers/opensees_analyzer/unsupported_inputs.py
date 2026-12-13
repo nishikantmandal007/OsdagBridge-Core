@@ -9,8 +9,10 @@ LC_SELECTION_KEY = "irc6_default_combinations"
 ACCIDENTAL_NOTE = ("Accidental combinations (IRC:6 Table B.2 column 3) are not analysed: no vehicle collision, barge or floating-body load "
                    "is applied")
 TEMPERATURE_NOTE = ("Temperature enters the combinations as zero force: on a pinned and a roller bearing the span is free to move, so "
-                    "temperature gives no girder moment, shear or reaction (IRC:6 Table B.2 note 5); its primary stresses are worked out "
-                    "separately")
+                    "temperature gives no girder moment, shear or reaction (IRC:6 Table B.2 note 5). Its Fig. 16b primary stresses are "
+                    "added to each SLS stress check with that combination's thermal factor")
+WEARING_COURSE_NOTE = ("Thermal stresses per IRC:6 (cl. 215.3, Fig. 16b) are for a 50 mm wearing course; IRC:6 does not provide "
+                       "information for a thicker or thinner wearing course. This deck's wearing course is {thickness:g} mm")
 
 
 # Name the input the analysis cannot follow.
@@ -76,6 +78,8 @@ def simplifications(bridge):
                      "unticked: Annex B para 2 and 7 make none optional")
     notes.append(ACCIDENTAL_NOTE)
     notes.append(TEMPERATURE_NOTE)
+    if not math.isclose(float(d[C.KEY_WC_THICKNESS]), 50.0):
+        notes.append(WEARING_COURSE_NOTE.format(thickness=float(d[C.KEY_WC_THICKNESS])))
     if d[C.KEY_WL_WIND_LL_ECC_MODE] != "As per IRC 6":
         notes.append("The custom eccentricity of wind on live load is not used: it follows IRC:6")
     span = float(d[C.KEY_SPAN])
