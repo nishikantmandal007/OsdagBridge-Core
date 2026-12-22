@@ -3005,9 +3005,10 @@ class PlateGirderBridge:
         )
 
     def get_available_loadcases(self) -> list[str]:
-        """Return sorted list of loadcase name strings from the results dataset."""
-        results = self.get_results_dataset()
-        handler = PlateGirderAnalysisResults(dataset=results, bridge=self.grillage_model)
+        """Return sorted list of loadcase name strings from the results dataset ([] before a design has run)."""
+        handler = self.get_result_handler()
+        if handler is None:
+            return []
         return [str(lc) for lc in handler.get_available_loadcases()]
     
     def get_dcr_engine_for_selection(
