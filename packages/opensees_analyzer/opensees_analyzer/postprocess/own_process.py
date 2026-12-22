@@ -226,35 +226,36 @@ def progress_stays_here():
 
 # a worker builds its own model beside the parent's dead load stages for what its searches and combinations read; it never solves,
 # so it never factors
-def spawned_worker(bridge, wind, dead, seismic, braking_height_m, special_vehicle):
+def spawned_worker(bridge, wind, dead, seismic, braking_height_m, special_vehicle, custom_loads=()):
     global shared, with_special_vehicle
     progress_stays_here()
     with_special_vehicle = special_vehicle
-    shared = (shared_analysis(bridge, wind, (), (), dead=dead), bridge, seismic, braking_height_m)
+    shared = (shared_analysis(bridge, wind, custom_loads, (), dead=dead), bridge, seismic, braking_height_m)
 
 
 # Workers are spawned on every platform: a fresh process holds only its own model and searches (about 0.25 GB on a 52 m deck), where a
 # forked one gradually copies this process's memory as it touches it (about 0.5 GB); the same values either way.
-def worker_pool(workers, analysis, bridge, wind, seismic, braking_height_m):
+def worker_pool(workers, analysis, bridge, wind, seismic, braking_height_m, custom_loads=()):
     return multiprocessing.get_context("spawn").Pool(workers, initializer=spawned_worker,
-                                                     initargs=(bridge, wind, analysis.dead, seismic, braking_height_m, with_special_vehicle))
+                                                     initargs=(bridge, wind, analysis.dead, seismic, braking_height_m, with_special_vehicle, custom_loads))
 
 
 # girders, braces and diagrams: this process solves, and workers search and combine
 # special_vehicle: also design for Class SV; construction: a ConstructionLoads for the bare-steel stage (wind and construction_seismic,
 # a site with importance factor 1, go with it)
-def run_analysis(bridge, wind, seismic, temperature, braking_height_m, workers, phase, special_vehicle=False, construction=None, construction_seismic=None):
+def run_analysis(bridge, wind, seismic, temperature, braking_height_m, workers, phase, special_vehicle=False, construction=None, construction_seismic=None,
+                 custom_loads=()):
     global shared, with_special_vehicle
     with_special_vehicle = bool(special_vehicle)
     phase("building the model and solving the dead load stages")
-    analysis = shared_analysis(bridge, wind, (), ())
+    analysis = shared_analysis(bridge, wind, custom_loads, ())
     shared = (analysis, bridge, seismic, braking_height_m)
     girders_range = range(bridge.girders.count)
     places = places_to_design(analysis.model)
     phase("factorising the stiffness matrix")
     surface_for(analysis.solver, analysis.model, 0, places[0])
     analysis.solver.surfaces.clear()
-    with worker_pool(workers, analysis, bridge, wind, seismic, braking_height_m) if workers > 1 else nullcontext() as pool:
+    with worker_pool(workers, analysis, bridge, wind, seismic, braking_height_m, custom_loads) if workers > 1 else nullcontext() as pool:
         if pool is not None:
             analysis.work = WorkersWork(pool, analysis, girders_range, places)
         phase("solving and searching the girders")
@@ -299,11 +300,12 @@ def own_process_main(connection, arguments, options):
 # run the whole analysis in a process of its own: no GUI around it, and every byte of it returns to the system when it ends.
 # check() may raise to stop the run; phase(text) names each stage as it starts and progress(done, total) counts its items.
 def solve_in_own_process(bridge, wind, seismic, temperature, braking_height_m, *, workers, phase=lambda text: None, check=lambda: None,
-                         special_vehicle=False, construction=None, construction_seismic=None, progress=lambda done, total: None):
+                         special_vehicle=False, construction=None, construction_seismic=None, custom_loads=(), progress=lambda done, total: None):
     context = multiprocessing.get_context("spawn")
     ours, theirs = context.Pipe()
     process = context.Process(target=own_process_main, args=(theirs, (bridge, wind, seismic, temperature, braking_height_m, workers),
-                                                             dict(special_vehicle=special_vehicle, construction=construction, construction_seismic=construction_seismic)))
+                                                             dict(special_vehicle=special_vehicle, construction=construction, construction_seismic=construction_seismic,
+                                                                  custom_loads=tuple(custom_loads))))
     before = {name: os.environ.get(name) for name in ONE_BLAS_THREAD}
     os.environ.update(ONE_BLAS_THREAD)
     try:

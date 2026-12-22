@@ -5,7 +5,7 @@ from opensees_analyzer.irc6.combinations import Combination, applied_factors, de
 from opensees_analyzer.irc6.irc_constants import PERMANENT_LOAD_FACTORS, SPECIAL_VEHICLE_FACTORS, VARIABLE_LOAD_FACTORS
 from opensees_analyzer.postprocess.brace_design_values import brace_reader, brace_surface
 from opensees_analyzer.postprocess import progress
-from opensees_analyzer.postprocess.design_values import BOTH_DIRECTIONS, GoverningValue, live_with_braking, places_to_design, reader, surface_for
+from opensees_analyzer.postprocess.design_values import BOTH_DIRECTIONS, GoverningValue, add_to, live_with_braking, places_to_design, reader, surface_for
 from opensees_analyzer.postprocess.girder_response import STAGE_IS_FACTORED_AS
 from opensees_analyzer.postprocess.parallel import analysis_for
 from opensees_analyzer.utils.constants import BASIC, DEAD, FREQUENT, LIVE, RARE, RESPONSES, SURFACING
@@ -40,6 +40,9 @@ def special_vehicle_effects(analysis, bridge, surface, read, target, dead_stages
     effects_by_carriageway = []
     dead = sum(read(dead_stages[stage], *target) for stage in dead_stages if STAGE_IS_FACTORED_AS[stage] == DEAD)
     surfacing = sum(read(dead_stages[stage], *target) for stage in dead_stages if STAGE_IS_FACTORED_AS[stage] == SURFACING)
+    # custom loads join the groups this combination factors, as in load_effects
+    custom = {group: read(forces, *target) for group, forces in getattr(analysis, "custom_forces", {}).items() if group in (DEAD, SURFACING, LIVE)}
+    dead, surfacing = dead + custom.get(DEAD, 0.0), surfacing + custom.get(SURFACING, 0.0)
     on_each = {adverse: special_vehicle_on_each_carriageway(surface, bridge.cross_section, adverse, DEFAULT_SAMPLING) for adverse in BOTH_DIRECTIONS}
     for k in range(len(bridge.cross_section.carriageways())):
         others = without_the_special_vehicle_carriageway(bridge.cross_section, k)
@@ -49,7 +52,7 @@ def special_vehicle_effects(analysis, bridge, surface, read, target, dead_stages
                 critical = find_critical_position(surface, others, bridge.span_m, adverse, bridge.wearing_course_thickness_m, lane_reduction=lane_reduction)
                 live.append(live_with_braking(analysis.model, critical, read, *target))
         effects_by_carriageway.append(({DEAD: dead, SURFACING: surfacing, SPECIAL_VEHICLE: [on_each[adverse][k].response for adverse in BOTH_DIRECTIONS],
-                                        LIVE: live or 0.0}, [on_each[adverse][k] for adverse in BOTH_DIRECTIONS]))
+                                        LIVE: add_to(live or 0.0, custom.get(LIVE, 0.0))}, [on_each[adverse][k] for adverse in BOTH_DIRECTIONS]))
     return effects_by_carriageway
 
 
