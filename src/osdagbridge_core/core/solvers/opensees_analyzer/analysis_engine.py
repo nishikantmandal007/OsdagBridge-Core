@@ -9,7 +9,7 @@ from .free_memory import available_memory_gb
 from opensees_analyzer.irc6.temperature import effective_temperature_range
 from opensees_analyzer.irc6.irc_constants import WIND_ON_LIVE_LOAD_ACTS_ABOVE_ROAD_M
 from opensees_analyzer.irc6.wind import design_wind_speed_mps, wind_pressure_pa
-from .bridge_input import (bridge_input, construction_loads, construction_seismic_site, estimated_peak_gb, fill_unequal_depth_wind, normalise_gui_bracing,
+from .bridge_input import (bridge_input, construction_loads, construction_seismic_site, custom_loads, estimated_peak_gb, fill_unequal_depth_wind, normalise_gui_bracing,
                            reconcile_layout, seismic_site, temperature_site, wind_site, with_workers_gb, worker_gb, workers_that_fit)
 from .girder_demands import case_demand, deflections_cache, girder_demands
 from .live_load_report import live_load_cases, live_load_report_values
@@ -132,12 +132,13 @@ class OpenSeesAnalysisEngine:
         self.simplifications = simplifications(bridge)
         self.seismic = seismic_site(bridge.input_dict)
         self.temperature = temperature_site(bridge.input_dict)
+        self.custom_loads = custom_loads(bridge.input_dict)
         start = perf_counter()
         workers = plan_run(bridge.input_dict)
         d = bridge.input_dict
         values, self.report_forces = solve(self.bridge_input, self.wind, self.seismic, self.temperature, float(d[C.KEY_LL_ECCENTRICITY]), workers,
                                            special_vehicle=bool(d[C.KEY_LL_IRC_CLASS_SV]), construction=construction_loads(d),
-                                           construction_seismic=construction_seismic_site(d))
+                                           construction_seismic=construction_seismic_site(d), custom_loads=self.custom_loads)
         self.report_forces.update(wind_report(self.wind))
         self.report_forces.update(temperature_report(self.temperature))
         self.design_values, self.brace_values, self.diagrams = values.girders, values.braces, values.diagrams

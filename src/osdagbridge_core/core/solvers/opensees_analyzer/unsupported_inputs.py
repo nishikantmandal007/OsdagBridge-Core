@@ -67,6 +67,8 @@ def member_differs(d, key, expected):
 def simplifications(bridge):
     d = bridge.input_dict
     notes = []
+    if d.get(C.KEY_CUSTOM_LOADS) and d[C.KEY_DS_CONSTRUCTION_STAGE] == "Yes":
+        notes.append("Custom loads act on the composite deck only: the bare-steel construction stage does not carry them")
     if d[C.KEY_LL_CUSTOM_VEHICLES]:
         notes.append("Custom vehicles are not analysed")
     if d[C.KEY_LL_FOOTPATH_PRESSURE_MODE] != "As per IRC 6":

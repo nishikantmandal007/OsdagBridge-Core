@@ -1,12 +1,13 @@
 import math
 import re
 
-from opensees_analyzer import (AddedDeadLoads, Bracing, BridgeInput, Concrete, DeckCrossSection,
+from opensees_analyzer import (AddedDeadLoads, Bracing, BridgeInput, Concrete, CustomLoad, DeckCrossSection,
                   DeckSlab, Girders, MeshSettings, PlateGirderSection, SeismicSite,
                   Steel, TemperatureSite, WindSite)
 from opensees_analyzer.builder.mesh import stations_along_span
 from opensees_analyzer.irc6.wind import CYCLONE_COAST, INLAND, OFFSHORE, drag_depth_m, exposed_depth_m, service_drag_coefficient
 from opensees_analyzer.postprocess.construction import ConstructionLoads
+from opensees_analyzer.utils.constants import AREA, LINE, POINT
 from osdagbridge_core.bridge_types.plate_girder.analyser import BridgeGrillageModel
 from osdagbridge_core.utils import common as C
 from osdagbridge_core.utils.codes.irc6_2017 import IRC6_2017
@@ -266,3 +267,51 @@ def construction_seismic_site(d):
     site = seismic_site(one)
     site.dead_weight_kn = site.live_weight_kn = None
     return site
+
+
+# point kN, line kN/m, area kN/m2; utilities are SIDL (IRC:6 Annex B para 1(3))
+CUSTOM_LOAD_SHAPES = {"Point": POINT, "Line": LINE, "Area": AREA}
+ANALYSED_CUSTOM_GROUPS = ("DL", "SIDL", "DW", "LL")
+
+
+# a finite number from the tab, or a named error
+def custom_number(row, key, where):
+    try:
+        value = float(row[key])
+    except (KeyError, TypeError, ValueError):
+        raise ValueError(f"{where}: {key}={row.get(key)!r} is not a number; edit the load in the Custom Load tab") from None
+    if not math.isfinite(value):
+        raise ValueError(f"{where}: {key}={value!r} is not a number; edit the load in the Custom Load tab")
+    return value
+
+
+# the tab's rows as analyzer loads (x from the bearing line, z from the deck's left edge); unfactorable groups are refused
+def custom_loads(d):
+    loads = []
+    for n, row in enumerate(d.get(C.KEY_CUSTOM_LOADS) or [], start=1):
+        group, shape = row.get("load_case"), row.get("load_type")
+        where = f"custom load {n} ({group}, {shape})"
+        if group == "Custom":
+            raise ValueError(f"{where} '{row.get('custom_load_case_name', '')}': a load case of your own naming has no IRC:6 Annex B factors, "
+                             f"so it would be left out of every combination; file it under DL, SIDL, DW or LL")
+        if group not in ANALYSED_CUSTOM_GROUPS:
+            raise ValueError(f"{where}: custom {group} loads are not combined; wind, seismic and temperature follow IRC:6 cl. 209, 219 and 215. "
+                             f"File it under DL, SIDL, DW or LL, or delete it")
+        if shape not in CUSTOM_LOAD_SHAPES:
+            raise ValueError(f"{where}: the load type must be Point, Line or Area")
+        magnitude = custom_number(row, "magnitude", where)
+        if magnitude <= 0:
+            raise ValueError(f"{where}: the magnitude must be greater than zero")
+        if shape == "Point":
+            loads.append(CustomLoad(group, POINT, magnitude, x_from_bearing_m=custom_number(row, "point_bearing", where),
+                                    z_from_left_edge_m=custom_number(row, "point_left", where)))
+            continue
+        x_m, x_end_m = custom_number(row, "line_bearing_start", where), custom_number(row, "line_bearing_end", where)
+        z_m, z_end_m = custom_number(row, "line_left_start", where), custom_number(row, "line_left_end", where)
+        if shape == "Area" and (x_end_m <= x_m or z_end_m <= z_m):
+            raise ValueError(f"{where}: an area load needs each end beyond its start, along and across")
+        if shape == "Line" and x_m == x_end_m and z_m == z_end_m:
+            raise ValueError(f"{where}: a line load needs two different end points")
+        loads.append(CustomLoad(group, CUSTOM_LOAD_SHAPES[shape], magnitude, x_from_bearing_m=x_m, z_from_left_edge_m=z_m,
+                                x_end_m=x_end_m, z_end_m=z_end_m))
+    return loads
