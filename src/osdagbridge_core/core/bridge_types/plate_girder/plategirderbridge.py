@@ -407,7 +407,6 @@ class PlateGirderBridge:
         self.memory = OpsMemoryGuard(self)
 
         # When True, design() writes tools/bridge_full_data.json. Off by default.
-        self.dump_json: bool = False
 
     @staticmethod
     def module_name() -> str:
@@ -898,17 +897,6 @@ class PlateGirderBridge:
 
             # Stage 5: Girder Design Checks
             self._run_stage("5", self._run_dcr_checks)
-
-            if self.dump_json:
-                from osdagbridge_core.core.bridge_types.plate_girder.results_data import dump_full_data
-                dump_full_data(
-                    self.grillage_model.model,
-                    edge_dist=self.grillage_model.edge_dist or 0.0,
-                    # Use the envelope-augmented dataset so the Envelope ULS / Envelope
-                    # SLS pseudo load cases appear in the dump; falls back to
-                    # model.get_results() if absent.
-                    dataset=getattr(self.grillage_model, "_deduplicated_results", None),
-                )
 
             # Stage 6: Deck Slab Design
             self.deck_design_results = self._run_stage("6", self.design_deck_slab)
@@ -2302,9 +2290,9 @@ class PlateGirderBridge:
 
     def cross_bracing_forces(self):
         """The cross-bracing force reader: OpenSees Analyzer's brace member forces."""
-        from osdagbridge_core.solvers.opensees_analyzer.bracing_forces import AnalyzerCrossBracingForces
+        from osdagbridge_core.bridge_types.plate_girder.crossbracingforces import CrossBracingForces
 
-        return AnalyzerCrossBracingForces(bridge=self)
+        return CrossBracingForces(bridge=self)
 
     def _design_cross_bracing_members(self) -> dict:
         """
@@ -2326,10 +2314,9 @@ class PlateGirderBridge:
         -------
         dict — nested by pair → member → force_type → Osdag result.
         """
-        from osdagbridge_core.solvers.opensees_analyzer.bracing_forces import AnalyzerEndDiaphragmForces
+        from osdagbridge_core.bridge_types.plate_girder.crossbracingforces import EndDiaphragmForces
 
-        ed_forces = AnalyzerEndDiaphragmForces(bridge=self, pair_to_elements={})
-        return ed_forces.design()
+        return EndDiaphragmForces(bridge=self).design()
 
     def design_deck_slab(self) -> dict:
         """
@@ -2398,12 +2385,7 @@ class PlateGirderBridge:
         model.get_results() rebuild — after clear_intermediate_results() the raw
         records are empty, so the cached copy is the only complete dataset.
         """
-        if self.grillage_model.model is None:
-            return None
-        cached = getattr(self.grillage_model, '_deduplicated_results', None)
-        if cached is not None:
-            return cached
-        return self.grillage_model.model.get_results()
+        return getattr(self.grillage_model, '_deduplicated_results', None)
     
     def get_results(self) -> dict:
         """Return the dictionary of design check outputs and results."""

@@ -716,11 +716,10 @@ def test_engine_boundaries(analyzer_bridge):
             data[key]
         with pytest.raises(NotImplementedError, match="not provided by OpenSees Analyzer"):
             data.get(key)
-    for name in ("dataset", "reactions", "live_load_report_values", "vehicle_load_cases_list", "self_weight_load_case"):
+    for name in ("model", "dataset", "reactions", "live_load_report_values", "vehicle_load_cases_list", "self_weight_load_case"):
         with pytest.raises(NotImplementedError, match="not provided by OpenSees Analyzer"):
             getattr(engine, name)
         assert not hasattr(engine, name)
-    assert engine.model.get_element(member="start_edge", options="elements") == []
     assert analyzer_bridge.get_results_dataset() is engine._deduplicated_results
     assert set(analyzer_bridge._load_effects_cache) == {"G1", "G2", "G3", "G4"}
     assert analyzer_bridge._lc_summary and analyzer_bridge._reaction_summary
@@ -775,25 +774,25 @@ def expected_summary(engine, pair, stations):
 
 # Intermediate cross-bracing reads only the stations between the supports, with the analyzer's member forces as they are.
 def test_cross_bracing_forces(analyzer_bridge):
-    from osdagbridge_core.solvers.opensees_analyzer.bracing_forces import AnalyzerCrossBracingForces
+    from osdagbridge_core.bridge_types.plate_girder.crossbracingforces import CrossBracingForces
     engine = analyzer_bridge.grillage_model
     last = engine.bridge_input.bracing.station_count - 1
-    forces = AnalyzerCrossBracingForces(analyzer_bridge).get_design_forces_dict()
+    forces = CrossBracingForces(analyzer_bridge).get_design_forces_dict()
     assert list(forces["pairs"]) == ["G1-G2", "G2-G3", "G3-G4"]
     assert set(forces) == {"brace_type", "top_chord", "bottom_chord", "geometry", "pairs"}
     for pair, summary in enumerate(forces["pairs"].values()):
         assert summary == expected_summary(engine, pair, range(1, last))
         member_forces = {round(abs(force.value), 3) for force in expected_forces(engine, pair, range(1, last), ("diagonal_down", "diagonal_up"))}
         assert summary["diag_tension_kN"] in member_forces and summary["diag_compression_kN"] in member_forces
-    assert AnalyzerCrossBracingForces(analyzer_bridge).get_crossbracing_count() == (last - 1) * 3
+    assert CrossBracingForces(analyzer_bridge).get_crossbracing_count() == (last - 1) * 3
 
 
 # End diaphragms read only the two support lines, use the engine's one analysis, and leave the engine as they found it.
 def test_end_diaphragm_forces(analyzer_bridge):
-    from osdagbridge_core.solvers.opensees_analyzer.bracing_forces import AnalyzerEndDiaphragmForces
+    from osdagbridge_core.bridge_types.plate_girder.crossbracingforces import EndDiaphragmForces
     engine = analyzer_bridge.grillage_model
     last = engine.bridge_input.bracing.station_count - 1
-    end = AnalyzerEndDiaphragmForces(analyzer_bridge, pair_to_elements={})
+    end = EndDiaphragmForces(analyzer_bridge)
     run = engine.brace_values
     for pair in range(3):
         assert end.get_pair_forces(f"G{pair + 1}-G{pair + 2}", cos_alpha=0.5) == expected_summary(engine, pair, (0, last))

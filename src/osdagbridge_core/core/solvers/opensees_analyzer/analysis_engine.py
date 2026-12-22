@@ -114,13 +114,6 @@ class DesignResultData(dict):
         return self[key]
 
 
-class NoGrillageElements:
-
-    # The analyzer's model has no grillage members, so every member query finds none.
-    def get_element(self, member, options):
-        return []
-
-
 class OpenSeesAnalysisEngine:
 
     # Run the public analysis once, pass its demands to the existing designer and its load states to the plots and tables.
@@ -156,7 +149,6 @@ class OpenSeesAnalysisEngine:
             self.design_values, self.configs, self.deflections_cache, self.seismic is not None, bridge.input_dict[C.KEY_LL_IRC_CLASS_FATIGUE],
             self.special_vehicle, self.construction)
         bridge._deflections_cache = self.deflections_cache
-        self.model = NoGrillageElements()
         self._deduplicated_results = plot_dataset(values, bridge.get_edge_dist())
         self.states = load_states(values)
         self.state_values = governing_values_of_states(values.diagrams)
