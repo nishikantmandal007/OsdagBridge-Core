@@ -5,6 +5,7 @@
 
 from osdagbridge_core.core.utils.common import (
     KEY_APPLIED_LOAD_COMBINATIONS,
+    KEY_CUSTOM_LOADS,
     KEY_ALL_LOAD_COMBINATIONS,
     KEY_BL_IRC_CLASS_SV,
     KEY_CB_LOAD,
@@ -469,6 +470,12 @@ def ch3_loads(input_dict, output_dict=None):
         ["Vertical Wind Force", _render_value(output_dict, KEY_WL_VERTICAL_WIND_FORCE, " kN")],
     ]
 
+    # the Custom Load tab's rows as the analysis applied them
+    units = {"Point": "kN", "Line": "kN/m", "Area": r"kN/m\textsuperscript{2}"}
+    span = lambda row, key: row.get(f"point_{key}") if row.get("load_type") == "Point" else f"{row.get(f'line_{key}_start')} -- {row.get(f'line_{key}_end')}"
+    custom_load_rows = [[_tex(row.get("load_case", "")), _tex(row.get("load_type", "")), f"{row.get('magnitude')} {units.get(row.get('load_type'), '')}",
+                         _tex(str(span(row, "left"))), _tex(str(span(row, "bearing")))] for row in input_dict.get(KEY_CUSTOM_LOADS) or []]
+
     wind_ll_rows = [
         [r"Transverse force, $F_{\mathrm{TLL}}$", _render_value(output_dict, KEY_WL_TRANSVERSE_WIND_LL, " N")],
         [r"Longitudinal force, $F_{\mathrm{LLL}}$", _render_value(output_dict, KEY_WL_LONGITUDINAL_WIND_LL, " N")],
@@ -521,7 +528,10 @@ This section summarizes all loads applied to the bridge and the load combination
 \vspace{1em}
 """ + render_report_table(
     "Footpath Live Load", footpath_rows,
-    headers=["parameter", "value", "unit"], align=["L", "C", "C"], escape=False) + r"""
+    headers=["parameter", "value", "unit"], align=["L", "C", "C"], escape=False) + (
+    "\n\\vspace{1em}\n" + render_report_table("Custom Loads", custom_load_rows,
+        headers=["Load case", "Type", "Magnitude", "From left edge (m)", "From bearing (m)"],
+        align=["C", "C", "C", "C", "C"], escape=False) if custom_load_rows else "") + r"""
 
 \vspace{1em}
 """ + render_parameter_value_table("Wind Load (WL) --- per IRC 6", wind_rows, longtable=True) + (r"""

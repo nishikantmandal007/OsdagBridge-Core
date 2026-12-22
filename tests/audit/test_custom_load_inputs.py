@@ -94,3 +94,13 @@ def test_a_sidl_point_load_over_g1_raises_its_uls_moment_by_its_factored_effect(
     print(f"G1 Mu {engine.per_girder_demands['G1'].Mu_kNm:.1f} -> {loaded.grillage_model.per_girder_demands['G1'].Mu_kNm:.1f} kN m; "
           f"rise {rise:.2f}, expected 1.35 x 100 x {ordinate_m:.4f} = {1.35 * 100 * ordinate_m:.2f}")
     assert rise == pytest.approx(1.35 * 100.0 * ordinate_m, rel=0.02)
+
+
+def test_the_report_lists_the_custom_loads():
+    """Chapter 3 shows each Custom Load row with its unit and span, and no table without rows."""
+    from osdagbridge_core.reports.chap3 import ch3_loads
+    d = {**supported_input(), C.KEY_CUSTOM_LOADS: [POINT_ROW, LINE_ROW, AREA_ROW]}
+    tex = ch3_loads(d, {})
+    assert "Custom Loads" in tex and "100 kN" in tex and "10 kN/m" in tex and r"2.5 kN/m\textsuperscript{2}" in tex
+    assert "1 -- 3" in tex and "5 -- 15" in tex
+    assert "Custom Loads" not in ch3_loads(supported_input(), {})
