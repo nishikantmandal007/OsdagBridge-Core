@@ -994,3 +994,29 @@ def test_sls_thermal_factors(analyzer_bridge):
     assert all(not thermal for name, thermal in by_name.items() if "special vehicle" in name)
     sls = analyzer_bridge.design_results["per_girder"]["G1"]["sls_fibre_stresses"]
     assert {sls["concrete_combination"], sls["rebar_combination"], sls["steel_combination"]} <= set(by_name)
+
+
+# The report keys the grillage stages used to fill, now from the analyzer; #89: what the analysis used is what the report lists.
+def test_report_keys_from_the_analyzer(analyzer_bridge):
+    out, engine = analyzer_bridge.output_dict, analyzer_bridge.grillage_model
+    applied = out[C.KEY_APPLIED_LOAD_COMBINATIONS]
+    names = [text.partition(": ")[0] for text in applied]
+    assert "ultimate, basic, live leading" in names and all(": " in text and text.partition(": ")[2] for text in applied)
+    assert [c["name"].partition(" : ")[0] for c in out[C.KEY_ALL_LOAD_COMBINATIONS]] == names
+    assert all(c["included"] for c in out[C.KEY_ALL_LOAD_COMBINATIONS])
+    for name, demand in engine.per_girder_demands.items():
+        assert demand.governing_combination in names, name
+    considered = [case for case, _ in out[C.KEY_LL_CASES_CONSIDERED]]
+    assert out[C.KEY_LL_GOVERNING_CASE] in considered
+    assert all(0 < factor <= 1 for _, factor in out[C.KEY_LL_CASES_CONSIDERED])
+    assert set(out[C.KEY_LL_BRAKING_VEHICLES]) <= {"ClassA", "Class70R", "Class70RT"}
+    assert out[C.KEY_WL_TRANSVERSE_WIND_LL] > 0 and out[C.KEY_WL_LONGITUDINAL_WIND_LL] > 0
+    assert out[C.KEY_WL_LL_APPLICATION_HEIGHT] == 1.5
+    print(out[C.KEY_LL_GOVERNING_CASE], out[C.KEY_LL_BRAKING_VEHICLES], len(applied), out[C.KEY_WL_TRANSVERSE_WIND_LL])
+
+
+# Chapter 3 renders the analyzer's live load, wind on live load and combination tables.
+def test_chapter_3_renders_the_analyzer_keys(analyzer_bridge):
+    from osdagbridge_core.reports.chap3 import ch3_loads
+    text = str(ch3_loads(analyzer_bridge.input_dict, analyzer_bridge.output_dict))
+    assert "ultimate, basic, live leading" in text and analyzer_bridge.output_dict[C.KEY_LL_GOVERNING_CASE] in text
